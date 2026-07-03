@@ -17,10 +17,6 @@ internal fun base64Decode(source: String): ByteArray {
     return Base64.decode(strip(source), Base64.DEFAULT)
 }
 
-internal fun binaryDecode(binary: String): ByteArray {
-    return binary.toByteArray()
-}
-
 internal fun hexDecode(hex: String): ByteArray {
     return ByteArray(hex.length / 2) {
         ((hex[it * 2].digitToInt(16) shl 4) + hex[it * 2 + 1].digitToInt(

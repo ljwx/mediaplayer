@@ -30,6 +30,21 @@ object Test {
     private var medias = getTestList()
     private var preItem: JdcrMediaSourceData.File? = null
 
+    private suspend fun getTestChunks(context: Context): List<String> {
+        val mp3Bytes = context.resources
+            .openRawResource(R.raw.victor_test)
+            .use { it.readBytes() }
+
+        val base64Chunks = mp3Bytes
+            .asIterable()
+            .chunked(1024)
+            .map { chunk ->
+                val bytes = chunk.toByteArray()
+                Base64.encodeToString(bytes, Base64.NO_WRAP)
+            }
+        return base64Chunks
+    }
+
     fun testMp3Base64ChunkPlay(
         context: Context,
         player: JdcrPlayer,
@@ -55,24 +70,14 @@ object Test {
         player.start()
 
         scope.launch(Dispatchers.IO) {
-            val mp3Bytes = context.resources
-                .openRawResource(R.raw.victor_test)
-                .use { it.readBytes() }
 
-            val base64Chunks = mp3Bytes
-                .asIterable()
-                .chunked(1024)
-                .map { chunk ->
-                    val bytes = chunk.toByteArray()
-                    Base64.encodeToString(bytes, Base64.NO_WRAP)
-                }
+            val base64Chunks = getTestChunks(context)
 
             base64Chunks.forEachIndexed { index, base64 ->
                 val bytes = Base64.decode(base64, Base64.DEFAULT)
                 streamBuffer.append(bytes)
-
                 JdcrPlayerLog.d("模拟收到base64 mp3 chunk: index=$index, bytes=${bytes.size}")
-                delay(50)
+                delay(200)
             }
 
             streamBuffer.streamEnd()
@@ -80,15 +85,12 @@ object Test {
         }
     }
 
-    fun streamPlay() {
-        val streamBuff =
-            JdcrAudioStreamBuffer(JdcrAudioStreamSourceFormat.BASE64, JdcrMediaMimeType.Encoded.MP3)
+    fun playAudio() {
         player.setCurrentSource(
-            JdcrMediaSourceData.Stream(
+            JdcrMediaSourceData.File(
                 "111",
-                "",
-                JdcrMediaMimeType.Encoded.MP3,
-                streamBuff
+                "https://creation.codemao.cn/396/2e6d041859874760854319aadd34dc1e.mp3",
+                JdcrMediaMimeType.Encoded.MP3
             )
         )
         player.prepare()

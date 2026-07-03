@@ -96,6 +96,11 @@ fun Greeting(name: String, modifier: Modifier = Modifier) {
             }) {
                 Text("播放块")
             }
+            Button(onClick = {
+                Test.playAudio()
+            }) {
+                Text("播放http")
+            }
         }
         AndroidView(factory = { context ->
             playerView

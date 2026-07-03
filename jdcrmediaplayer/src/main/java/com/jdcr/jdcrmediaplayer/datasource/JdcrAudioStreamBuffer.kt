@@ -24,6 +24,14 @@ class JdcrAudioStreamBuffer(
         queue.offer(data)
     }
 
+    fun append(data: String) {
+        when (sourceFormat) {
+            JdcrAudioStreamSourceFormat.BINARY -> append(data.toByteArray())
+            JdcrAudioStreamSourceFormat.HEX -> append(hexDecode(data))
+            JdcrAudioStreamSourceFormat.BASE64 -> append(base64Decode(data))
+        }
+    }
+
     fun streamEnd() {
         ended = true
     }
