@@ -5,10 +5,7 @@ import com.google.android.exoplayer2.audio.AudioAttributes
 
 data class JdcrPlayerSourceTimeout(val connectMs: Int = 1000, val readMs: Int = 2000)
 
-data class JdcrPlayerCacheConfig(
-    val cacheSizeMB: Int = 500,
-    val cacheDir: String = "exoplayer_cache",
-)
+data class JdcrPlayerCacheConfig(val cacheSizeMB: Int = 500)
 
 data class JdcrPlayerErrorRetryConfig(
     val retryTimes: Int = 1,

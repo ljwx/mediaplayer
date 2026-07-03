@@ -92,9 +92,19 @@ fun Greeting(name: String, modifier: Modifier = Modifier) {
                 Text("截图")
             }
             Button(onClick = {
-                Test.testMp3Base64ChunkPlay(context, player, lifecycleOwner.lifecycleScope)
+                Test.testMp3Base64ChunkPlay(context, lifecycleOwner.lifecycleScope)
             }) {
                 Text("播放块")
+            }
+            Button(onClick = {
+                Test.playChunk()
+            }) {
+                Text("重播块")
+            }
+            Button(onClick = {
+                Test.clearChunkCache()
+            }) {
+                Text("清除块缓存")
             }
             Button(onClick = {
                 Test.playAudio()

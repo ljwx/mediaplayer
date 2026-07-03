@@ -29,20 +29,22 @@ object JdcrPlayerUtils {
 
     private val applicationContext by lazy { JdcrAppUtils.getAppContext() }
 
+    internal val cacheSourceDirName = "exoplayer/cache_source"
+
     private val SIZE_MB_UNIT = 1024 * 1024L
 
     private var cacheLock = Any()
     private val cacheMap = HashMap<String, Cache>()
 
     private fun buildCacheKey(cacheConfig: JdcrPlayerCacheConfig): String {
-        return "${cacheConfig.cacheDir}_${cacheConfig.cacheSizeMB}"
+        return "${cacheSourceDirName}_${cacheConfig.cacheSizeMB}"
     }
 
     private fun getDefaultCache(cacheConfig: JdcrPlayerCacheConfig): Cache {
         val key = buildCacheKey(cacheConfig)
         synchronized(cacheLock) {
             return cacheMap.getOrPut(key) {
-                val cacheDir = File(applicationContext.cacheDir, cacheConfig.cacheDir)
+                val cacheDir = File(applicationContext.cacheDir, cacheSourceDirName)
                 if (!cacheDir.exists()) {
                     cacheDir.mkdirs()
                 }

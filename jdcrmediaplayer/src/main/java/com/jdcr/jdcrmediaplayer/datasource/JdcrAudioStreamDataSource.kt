@@ -6,7 +6,6 @@ import com.google.android.exoplayer2.upstream.BaseDataSource
 import com.google.android.exoplayer2.upstream.DataSource
 import com.google.android.exoplayer2.upstream.DataSpec
 import com.jdcr.jdcrmediaplayer.util.JdcrPlayerLog
-import androidx.core.net.toUri
 
 class JdcrAudioStreamDataSource(
     private val buffer: JdcrAudioStreamBuffer,
@@ -32,7 +31,7 @@ class JdcrAudioStreamDataSource(
     }
 
     override fun close() {
-        JdcrPlayerLog.w("流式播放结束")
+        JdcrPlayerLog.w("收到流式播放关闭")
         transferEnded()                  // 通知监听器: 传输结束
     }
 

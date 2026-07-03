@@ -13,6 +13,7 @@ import com.jdcr.jdcrmediaplayer.define.JdcrMediaSourceData
 import com.jdcr.jdcrmediaplayer.define.JdcrPlayer
 import com.jdcr.jdcrmediaplayer.define.JdcrPlayerState
 import com.jdcr.jdcrmediaplayer.util.JdcrPlayerLog
+import com.jdcr.jdcrmediaplayer.util.JdcrStreamFileCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelChildren
@@ -28,6 +29,8 @@ object Test {
 
 
     private var medias = getTestList()
+
+    val chunkId = "audio_001"
     private var preItem: JdcrMediaSourceData.File? = null
 
     private suspend fun getTestChunks(context: Context): List<String> {
@@ -45,9 +48,22 @@ object Test {
         return base64Chunks
     }
 
+    fun playChunk() {
+
+        val cache = JdcrStreamFileCache()
+        val file = cache.sourceOf(chunkId, JdcrMediaMimeType.Encoded.MP3)
+
+        if (file != null) {
+            JdcrPlayerLog.i("播放stream缓存文件")
+            player.setCurrentSource(file)
+            player.prepare()
+            player.start()
+        }
+
+    }
+
     fun testMp3Base64ChunkPlay(
         context: Context,
-        player: JdcrPlayer,
         scope: CoroutineScope
     ) {
         val streamId = "test_mp3_base64_chunk"
@@ -55,7 +71,6 @@ object Test {
 
         val streamBuffer = JdcrAudioStreamBuffer(
             sourceFormat = JdcrAudioStreamSourceFormat.BASE64,
-            mimeType = JdcrMediaMimeType.Encoded.MP3
         )
 
         val source = JdcrMediaSourceData.Stream(
@@ -69,6 +84,12 @@ object Test {
         player.prepare()
         player.start()
 
+        val cache = JdcrStreamFileCache()
+        val writer = cache.openWriter(
+            id = chunkId,
+            mimeType = JdcrMediaMimeType.Encoded.MP3
+        )
+
         scope.launch(Dispatchers.IO) {
 
             val base64Chunks = getTestChunks(context)
@@ -76,13 +97,20 @@ object Test {
             base64Chunks.forEachIndexed { index, base64 ->
                 val bytes = Base64.decode(base64, Base64.DEFAULT)
                 streamBuffer.append(bytes)
+                writer.writeBase64Chunk(base64)
                 JdcrPlayerLog.d("模拟收到base64 mp3 chunk: index=$index, bytes=${bytes.size}")
                 delay(200)
             }
+            writer.finish()
 
             streamBuffer.streamEnd()
             JdcrPlayerLog.i("模拟base64 mp3 chunk发送完成")
         }
+    }
+
+    fun clearChunkCache() {
+        val cache = JdcrStreamFileCache()
+        cache.clearAll()
     }
 
     fun playAudio() {

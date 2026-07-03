@@ -29,6 +29,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import androidx.core.net.toUri
+import com.google.android.exoplayer2.C
 import com.google.android.exoplayer2.source.MediaSourceFactory
 import com.jdcr.jdcrbase.coroutine.JdcrSafeCoroutineScope
 import com.jdcr.jdcrmediaplayer.config.JdcrPlayerConfig
@@ -273,9 +274,11 @@ abstract class JdcrPlayerCore(
             while (isActive) {
                 if (_exoPlayer.isPlaying) {
                     val position = _exoPlayer.currentPosition
-                    val total = _exoPlayer.duration
                     _progressFlow.tryEmit(position)
-                    JdcrPlayerLog.v("播放进度:${_exoPlayer.currentMediaItem?.localConfiguration?.uri},${((position * 100f) / total).toInt()}")
+                    val total = _exoPlayer.duration
+                    if (total > 0) {
+                        JdcrPlayerLog.v("播放进度:${_exoPlayer.currentMediaItem?.localConfiguration?.uri},${((position * 100f) / total).toInt()}")
+                    }
                 }
                 delay(config.progressIntervalMs)
             }
