@@ -1,7 +1,6 @@
 package com.jdcr.jdcrmediaplayer.test
 
-import com.jdcr.jdcrmediaplayer.define.ContinuedMediaSource
-import com.jdcr.jdcrmediaplayer.define.JdcrMediaSource
+import com.jdcr.jdcrmediaplayer.define.JdcrMediaSourceData
 
 data class MediaConfigData(
     val defaultEmotion: MediaConfigItemData?,
@@ -10,11 +9,13 @@ data class MediaConfigData(
 
 data class MediaConfigItemData(val name: String?, val url: String?)
 
-fun MediaConfigData.toSource(): JdcrMediaSource {
-    return JdcrMediaSource(
+fun MediaConfigData.toSource(): JdcrMediaSourceData.File {
+    return JdcrMediaSourceData.File(
+        id = System.currentTimeMillis().toString(),
         uri = defaultEmotion?.url ?: "",
+        mimeType = null,
         title = defaultEmotion?.name,
-        continuedSource = ContinuedMediaSource(
+        continuedSource = JdcrMediaSourceData.File.ContinuedMediaSource(
             isDefaultSource = true,
             block = false,
             mute = muted,
@@ -32,12 +33,13 @@ data class MediaItemData(
     val asyncWaitPlaybackEndCallBack: Boolean?
 )
 
-fun MediaItemData.toSource(): JdcrMediaSource {
-    return JdcrMediaSource(
+fun MediaItemData.toSource(): JdcrMediaSourceData.File {
+    return JdcrMediaSourceData.File(
         id = id ?: "",
         uri = url ?: "",
+        mimeType = null,
         title = name,
-        continuedSource = ContinuedMediaSource(
+        continuedSource = JdcrMediaSourceData.File.ContinuedMediaSource(
             isDefaultSource = false,
             block = block,
             mute = mute,
@@ -175,7 +177,7 @@ val step12ConfigDefault = MediaConfigData(
 val answerAudio =
     "https://dev-cdn-common.codemao.cn/test/963/ttx/aigc/5-10/2026/06/S_VOwqoIaI1_92457_1780802449796.mp3"
 
-fun getTestList(): MutableList<JdcrMediaSource> {
+fun getTestList(): MutableList<JdcrMediaSourceData.File> {
     return mutableListOf(
 //        step1ConfigDefault.toSource(),
         step2ShowWake.toSource(),
@@ -187,7 +189,11 @@ fun getTestList(): MutableList<JdcrMediaSource> {
         step8ShowAnswer.toSource(),
         step9ConfigDefaultAnswer.toSource(),
         step10ShowAnswerYes.toSource(),
-        JdcrMediaSource(uri = answerAudio),
+        JdcrMediaSourceData.File(
+            id = System.currentTimeMillis().toString(),
+            uri = answerAudio,
+            mimeType = null,
+        ),
         step11ShowAnswerYesEnd.toSource(),
         step12ConfigDefault.toSource()
     )

@@ -13,18 +13,14 @@ import com.google.android.exoplayer2.Player
 import com.google.android.exoplayer2.Timeline
 import com.google.android.exoplayer2.ui.PlayerView
 import com.jdcr.jdcrmediaplayer.define.JdcrPlayer
-import com.jdcr.jdcrmediaplayer.define.JdcrMediaSource
 import com.jdcr.jdcrmediaplayer.define.JdcrPlayerView
 import com.jdcr.jdcrmediaplayer.define.JdcrPlayerError
 import com.jdcr.jdcrmediaplayer.define.JdcrPlayerRepeatMode
 import com.jdcr.jdcrmediaplayer.define.JdcrPlayerState
 import com.jdcr.jdcrmediaplayer.util.JdcrPlayerLog
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,8 +29,11 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import androidx.core.net.toUri
+import com.google.android.exoplayer2.source.MediaSourceFactory
 import com.jdcr.jdcrbase.coroutine.JdcrSafeCoroutineScope
 import com.jdcr.jdcrmediaplayer.config.JdcrPlayerConfig
+import com.jdcr.jdcrmediaplayer.define.JdcrMediaSourceData
+import com.jdcr.jdcrmediaplayer.util.JdcrPlayerUtils
 import kotlinx.coroutines.cancel
 
 abstract class JdcrPlayerCore(
@@ -48,16 +47,14 @@ abstract class JdcrPlayerCore(
     }
 
     @Volatile
-    protected var defaultMedia: JdcrMediaSource? = null
+    protected var defaultMedia: JdcrMediaSourceData? = null
 
     protected var isStopped = true
 
     @SuppressLint("UnsafeOptInUsageError")
     private val _exoPlayer: ExoPlayer =
         ExoPlayer.Builder(context).setAudioAttributes(config.audioAttributes, true).apply {
-            config.localCache?.apply {
-                setMediaSourceFactory(getCacheConfig(context, this, config.errorPolicy).factory)
-            }
+            setMediaSourceFactory(getMediaSourceFactory())
         }.build().also { player ->
             playerView.player = player
             playerView.controllerAutoShow = false
@@ -276,17 +273,33 @@ abstract class JdcrPlayerCore(
             while (isActive) {
                 if (_exoPlayer.isPlaying) {
                     val position = _exoPlayer.currentPosition
+                    val total = _exoPlayer.duration
                     _progressFlow.tryEmit(position)
-                    JdcrPlayerLog.v("播放进度:$position")
+                    JdcrPlayerLog.v("播放进度:${_exoPlayer.currentMediaItem?.localConfiguration?.uri},${((position * 100f) / total).toInt()}")
                 }
                 delay(config.progressIntervalMs)
             }
         }
     }
 
-    protected fun source2Item(source: JdcrMediaSource): MediaItem {
-        val safeUri = source.uri.toUri().buildUpon().build()
-        return MediaItem.Builder().setUri(safeUri).setMediaId(source.id).setTag(source).build()
+    protected fun source2Item(source: JdcrMediaSourceData): MediaItem = when (source) {
+        is JdcrMediaSourceData.Stream -> {
+            MediaItem.Builder()
+                .setMediaId(source.id)
+                .setUri(source.uri.toUri().buildUpon().build())
+                .setMimeType(source.mimeType.mimeType)
+                .setTag(source)
+                .build()
+        }
+
+        is JdcrMediaSourceData.File -> {
+            MediaItem.Builder()
+                .setMediaId(source.id)
+                .setUri(source.uri.toUri().buildUpon().build())
+                .setMimeType(source.mimeType?.mimeType)
+                .setTag(source)
+                .build()
+        }
     }
 
     protected inline fun <T> runMain(crossinline block: () -> T): T {
@@ -299,8 +312,12 @@ abstract class JdcrPlayerCore(
         }
     }
 
+    override fun getMediaSourceFactory(): MediaSourceFactory {
+        return JdcrPlayerUtils.getDefaultSourceFactory(config)
+    }
+
     override fun addMediaSource(
-        mediaSource: JdcrMediaSource,
+        mediaSource: JdcrMediaSourceData,
         index: Int?
     ) {
         runMain {
@@ -314,7 +331,7 @@ abstract class JdcrPlayerCore(
         }
     }
 
-    override fun setCurrentSource(source: JdcrMediaSource) {
+    override fun setCurrentSource(source: JdcrMediaSourceData) {
         runMain {
             JdcrPlayerLog.i("设置了当前媒体文件:$source")
             val mediaItem = source2Item(source)
@@ -342,7 +359,7 @@ abstract class JdcrPlayerCore(
     }
 
     override fun seekItemLast() {
-        seekItemIndex(_exoPlayer.mediaItemCount -1)
+        seekItemIndex(_exoPlayer.mediaItemCount - 1)
     }
 
     override fun pause() {
@@ -458,7 +475,7 @@ abstract class JdcrPlayerCore(
         }
     }
 
-    protected fun removeMediaSourceInternal(mediaSource: JdcrMediaSource) {
+    protected fun removeMediaSourceInternal(mediaSource: JdcrMediaSourceData) {
         getPlayer().apply {
             for (i in mediaItemCount - 1 downTo 0) {
                 if (mediaSource.id == getMediaItemAt(i).mediaId) {
@@ -469,7 +486,7 @@ abstract class JdcrPlayerCore(
         }
     }
 
-    override fun removeMediaSource(mediaSource: JdcrMediaSource) {
+    override fun removeMediaSource(mediaSource: JdcrMediaSourceData) {
         runMain {
             removeMediaSourceInternal(mediaSource)
         }
@@ -482,8 +499,8 @@ abstract class JdcrPlayerCore(
     }
 
     @MainThread
-    override fun getCurrentMediaSource(): JdcrMediaSource? {
-        return _exoPlayer.currentMediaItem?.localConfiguration?.tag as? JdcrMediaSource
+    override fun getCurrentMediaSource(): JdcrMediaSourceData? {
+        return _exoPlayer.currentMediaItem?.localConfiguration?.tag as? JdcrMediaSourceData
     }
 
     protected open fun handlePlayEnded() {
@@ -491,7 +508,7 @@ abstract class JdcrPlayerCore(
     }
 
     private fun autoPlayFirstFrame() {
-        getCurrentMediaSource()?.continuedSource?.apply {
+        (getCurrentMediaSource() as? JdcrMediaSourceData.File)?.continuedSource?.apply {
             if (false) {
                 JdcrPlayerLog.i("首帧渲染完成,自动播放:" + getCurrentResouceMessage())
                 getPlayer().play()
@@ -521,7 +538,7 @@ abstract class JdcrPlayerCore(
     }
 
     @MainThread
-    override fun onDestroy() {
+    override fun destroy() {
         JdcrPlayerLog.w("执行销毁")
         release()
         _scope.cancel()

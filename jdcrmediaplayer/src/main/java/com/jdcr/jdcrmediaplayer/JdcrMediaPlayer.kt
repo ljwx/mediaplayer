@@ -3,14 +3,10 @@ package com.jdcr.jdcrmediaplayer
 import android.content.Context
 import android.widget.FrameLayout.LayoutParams
 import android.widget.ImageView
-import com.jdcr.jdcrmediaplayer.cache.JdcrCacheConfig
-import com.jdcr.jdcrmediaplayer.config.ErrorPolicy
 import com.jdcr.jdcrmediaplayer.config.JdcrPlayerConfig
-import com.jdcr.jdcrmediaplayer.config.LocalCache
-import com.jdcr.jdcrmediaplayer.define.JdcrMediaSource
+import com.jdcr.jdcrmediaplayer.define.JdcrMediaSourceData
 import com.jdcr.jdcrmediaplayer.define.JdcrPlayerView
 import com.jdcr.jdcrmediaplayer.util.JdcrPlayerLog
-import com.jdcr.jdcrmediaplayer.util.JdcrPlayerUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -25,18 +21,8 @@ class JdcrMediaPlayer(
 
     private var captureView: ImageView? = null
 
-    override fun getCacheConfig(
-        ctx: Context,
-        cache: LocalCache,
-        errorPolicy: ErrorPolicy?
-    ): JdcrCacheConfig {
-        return JdcrCacheConfig(
-            JdcrPlayerUtils.getDefaultSourceFactory(ctx, cache, errorPolicy)
-        )
-    }
-
     override fun setPlayList(
-        mediaSources: List<JdcrMediaSource>,
+        mediaSources: List<JdcrMediaSourceData>,
         index: Int?
     ) {
         runMain {
@@ -51,7 +37,7 @@ class JdcrMediaPlayer(
         }
     }
 
-    override fun addPlayList(mediaSources: List<JdcrMediaSource>) {
+    override fun addPlayList(mediaSources: List<JdcrMediaSourceData>) {
         runMain {
             val mediaItems = mediaSources.map { source ->
                 source2Item(source)
@@ -70,7 +56,7 @@ class JdcrMediaPlayer(
         return getPlayer().mediaItemCount
     }
 
-    override fun setDefaultSource(default: JdcrMediaSource?) {
+    override fun setDefaultSource(default: JdcrMediaSourceData?) {
         this.defaultMedia = default
     }
 
@@ -81,10 +67,10 @@ class JdcrMediaPlayer(
         }
     }
 
-    private fun getLastMediaSource(): JdcrMediaSource? {
+    private fun getLastMediaSource(): JdcrMediaSourceData.File? {
         if (getPlayer().mediaItemCount > 0) {
             try {
-                return getPlayer().getMediaItemAt(getPlayer().mediaItemCount - 1).localConfiguration?.tag as? JdcrMediaSource
+                return getPlayer().getMediaItemAt(getPlayer().mediaItemCount - 1).localConfiguration?.tag as? JdcrMediaSourceData.File
             } catch (e: Exception) {
                 return null
             }
@@ -93,7 +79,7 @@ class JdcrMediaPlayer(
     }
 
     private fun playEndAutoRemoveSource() {
-        val item = getCurrentMediaSource()
+        val item = getCurrentMediaSource() as? JdcrMediaSourceData.File
         JdcrPlayerLog.i("判断是否需要播放默认表情:${getPlayer().mediaItemCount}")
         if (item?.continuedSource?.isDefaultSource == true || getPlayer().mediaItemCount < 1) {
             playEndAutoPlayDefault(getPlayer().mediaItemCount)

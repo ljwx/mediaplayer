@@ -2,23 +2,10 @@ package com.jdcr.jdcrmediaplayer.datasource
 
 import android.util.Base64
 
-enum class JdcrAudioStreamSource {
+enum class JdcrAudioStreamSourceFormat {
     BINARY,   // 二进制帧，直接是字节
     HEX,
     BASE64,
-}
-
-sealed class JdcrAudioStreamTarget(val mimeType: String) {
-
-    sealed class Encoded(mimeType: String) : JdcrAudioStreamTarget(mimeType) {
-        object MP3 : Encoded("audio/mpeg")
-        object AAC : Encoded("audio/aac")
-        object WAV : Encoded("audio/wav")
-        object OGG : Encoded("audio/ogg")
-    }
-
-    object PCM : JdcrAudioStreamTarget("audio/pcm")
-
 }
 
 internal fun base64Decode(source: String): ByteArray {

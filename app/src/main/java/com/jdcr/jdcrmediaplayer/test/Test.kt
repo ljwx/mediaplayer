@@ -1,11 +1,20 @@
 package com.jdcr.jdcrmediaplayer.test
 
 import android.annotation.SuppressLint
+import android.content.Context
+import android.util.Base64
 import com.jdcr.jdcrmediaplayer.JdcrMediaPlayer
-import com.jdcr.jdcrmediaplayer.define.JdcrMediaSource
+import com.jdcr.jdcrmediaplayer.R
+import com.jdcr.jdcrmediaplayer.datasource.JdcrAudioStreamBuffer
+import com.jdcr.jdcrmediaplayer.datasource.JdcrAudioStreamSourceFormat
+import com.jdcr.jdcrmediaplayer.define.JDCR_AUDIO_STREAM_URI
+import com.jdcr.jdcrmediaplayer.define.JdcrMediaMimeType
+import com.jdcr.jdcrmediaplayer.define.JdcrMediaSourceData
 import com.jdcr.jdcrmediaplayer.define.JdcrPlayer
 import com.jdcr.jdcrmediaplayer.define.JdcrPlayerState
+import com.jdcr.jdcrmediaplayer.util.JdcrPlayerLog
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -19,7 +28,72 @@ object Test {
 
 
     private var medias = getTestList()
-    private var preItem: JdcrMediaSource? = null
+    private var preItem: JdcrMediaSourceData.File? = null
+
+    fun testMp3Base64ChunkPlay(
+        context: Context,
+        player: JdcrPlayer,
+        scope: CoroutineScope
+    ) {
+        val streamId = "test_mp3_base64_chunk"
+        val streamUri = "$JDCR_AUDIO_STREAM_URI/$streamId"
+
+        val streamBuffer = JdcrAudioStreamBuffer(
+            sourceFormat = JdcrAudioStreamSourceFormat.BASE64,
+            mimeType = JdcrMediaMimeType.Encoded.MP3
+        )
+
+        val source = JdcrMediaSourceData.Stream(
+            id = streamId,
+            uri = streamUri,
+            mimeType = JdcrMediaMimeType.Encoded.MP3,
+            streamBuffer = streamBuffer
+        )
+
+        player.setCurrentSource(source)
+        player.prepare()
+        player.start()
+
+        scope.launch(Dispatchers.IO) {
+            val mp3Bytes = context.resources
+                .openRawResource(R.raw.victor_test)
+                .use { it.readBytes() }
+
+            val base64Chunks = mp3Bytes
+                .asIterable()
+                .chunked(1024)
+                .map { chunk ->
+                    val bytes = chunk.toByteArray()
+                    Base64.encodeToString(bytes, Base64.NO_WRAP)
+                }
+
+            base64Chunks.forEachIndexed { index, base64 ->
+                val bytes = Base64.decode(base64, Base64.DEFAULT)
+                streamBuffer.append(bytes)
+
+                JdcrPlayerLog.d("模拟收到base64 mp3 chunk: index=$index, bytes=${bytes.size}")
+                delay(50)
+            }
+
+            streamBuffer.streamEnd()
+            JdcrPlayerLog.i("模拟base64 mp3 chunk发送完成")
+        }
+    }
+
+    fun streamPlay() {
+        val streamBuff =
+            JdcrAudioStreamBuffer(JdcrAudioStreamSourceFormat.BASE64, JdcrMediaMimeType.Encoded.MP3)
+        player.setCurrentSource(
+            JdcrMediaSourceData.Stream(
+                "111",
+                "",
+                JdcrMediaMimeType.Encoded.MP3,
+                streamBuff
+            )
+        )
+        player.prepare()
+        player.start()
+    }
 
     fun autoPlay() {
         medias = getTestList()
@@ -35,7 +109,7 @@ object Test {
         player.setDefaultSource(step1ConfigDefault.toSource())
         coroutine.launch {
             for (item in channel) {
-                if (item is JdcrMediaSource) {
+                if (item is JdcrMediaSourceData.File) {
                     if (item.continuedSource?.block == true) {
                         player.setCurrentSource(item)
                     } else {
@@ -86,7 +160,7 @@ object Test {
     }
 
     @SuppressLint("NewApi")
-    private fun getNext(): JdcrMediaSource? {
+    private fun getNext(): JdcrMediaSourceData.File? {
         if (medias.isEmpty()) {
             return null
         }

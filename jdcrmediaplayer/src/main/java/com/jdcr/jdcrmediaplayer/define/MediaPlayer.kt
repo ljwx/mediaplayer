@@ -1,29 +1,22 @@
 package com.jdcr.jdcrmediaplayer.define
 
-import android.content.Context
-import com.jdcr.jdcrmediaplayer.cache.JdcrCacheConfig
-import com.jdcr.jdcrmediaplayer.config.ErrorPolicy
-import com.jdcr.jdcrmediaplayer.config.LocalCache
+import com.google.android.exoplayer2.source.MediaSourceFactory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
 interface MediaPlayerCore {
 
-    fun getCacheConfig(
-        context: Context,
-        cache: LocalCache,
-        errorPolicy: ErrorPolicy?
-    ): JdcrCacheConfig
+    fun getMediaSourceFactory(): MediaSourceFactory
 
-    fun addMediaSource(mediaSource: JdcrMediaSource, index: Int? = null)
+    fun addMediaSource(mediaSource: JdcrMediaSourceData, index: Int? = null)
 
-    fun setCurrentSource(source: JdcrMediaSource)
+    fun setCurrentSource(source: JdcrMediaSourceData)
 
-    fun removeMediaSource(mediaSource: JdcrMediaSource)
+    fun removeMediaSource(mediaSource: JdcrMediaSourceData)
 
     fun removeMediaSource(index: Int)
 
-    fun getCurrentMediaSource(): JdcrMediaSource?
+    fun getCurrentMediaSource(): JdcrMediaSourceData?
 
     fun prepare()
 
@@ -55,6 +48,16 @@ interface MediaPlayerState {
     fun getProgressFlow(): Flow<Long>
 }
 
+interface MediaPlayerOther {
+
+    fun setDefaultSource(default: JdcrMediaSourceData?)
+
+    fun captureStart()
+
+    fun captureEnd()
+
+}
+
 interface MediaPlayer : MediaPlayerCore, MediaPlayerState {
 
     fun start()
@@ -67,15 +70,15 @@ interface MediaPlayer : MediaPlayerCore, MediaPlayerState {
 
     fun release()
 
-    fun onDestroy()
+    fun destroy()
 
 }
 
-interface JdcrPlayer : MediaPlayer {
+interface JdcrPlayer : MediaPlayer, MediaPlayerOther {
 
-    fun setPlayList(mediaSources: List<JdcrMediaSource>, index: Int? = null)
+    fun setPlayList(mediaSources: List<JdcrMediaSourceData>, index: Int? = null)
 
-    fun addPlayList(mediaSources: List<JdcrMediaSource>)
+    fun addPlayList(mediaSources: List<JdcrMediaSourceData>)
 
     fun cleanPlayList()
 
@@ -92,11 +95,5 @@ interface JdcrPlayer : MediaPlayer {
     fun getPlayListSize(): Int
 
     fun getCurrentIndexFlow(): Flow<Int>
-
-    fun setDefaultSource(default: JdcrMediaSource?)
-
-    fun captureStart()
-
-    fun captureEnd()
 
 }

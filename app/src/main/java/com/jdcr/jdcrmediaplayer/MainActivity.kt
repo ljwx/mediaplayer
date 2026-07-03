@@ -1,6 +1,5 @@
 package com.jdcr.jdcrmediaplayer
 
-import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -22,12 +21,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.jdcr.jdcrmediaplayer.define.JdcrPlayerView
-import com.jdcr.jdcrmediaplayer.define.JdcrPlayer
 import com.jdcr.jdcrmediaplayer.test.Test
 import com.jdcr.jdcrmediaplayer.ui.theme.JdcrMediaPlayerTheme
 import com.jdcr.jdcrmediaplayer.util.JdcrPlayerLog
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -88,10 +85,17 @@ fun Greeting(name: String, modifier: Modifier = Modifier) {
                 Text("清除")
             }
         }
-        Button(onClick = {
-            Test.capture()
-        }) {
-            Text("截图")
+        Row {
+            Button(onClick = {
+                Test.capture()
+            }) {
+                Text("截图")
+            }
+            Button(onClick = {
+                Test.testMp3Base64ChunkPlay(context, player, lifecycleOwner.lifecycleScope)
+            }) {
+                Text("播放块")
+            }
         }
         AndroidView(factory = { context ->
             playerView

@@ -1,108 +1,185 @@
 package com.jdcr.jdcrmediaplayer.util
 
-import android.content.Context
 import com.google.android.exoplayer2.C
 import com.google.android.exoplayer2.database.StandaloneDatabaseProvider
 import com.google.android.exoplayer2.source.DefaultMediaSourceFactory
 import com.google.android.exoplayer2.source.MediaSourceFactory
+import com.google.android.exoplayer2.upstream.DataSource
+import com.google.android.exoplayer2.upstream.DataSpec
 import com.google.android.exoplayer2.upstream.DefaultDataSource
 import com.google.android.exoplayer2.upstream.DefaultHttpDataSource
 import com.google.android.exoplayer2.upstream.DefaultLoadErrorHandlingPolicy
 import com.google.android.exoplayer2.upstream.HttpDataSource
 import com.google.android.exoplayer2.upstream.LoadErrorHandlingPolicy
+import com.google.android.exoplayer2.upstream.TransferListener
 import com.google.android.exoplayer2.upstream.cache.Cache
 import com.google.android.exoplayer2.upstream.cache.CacheDataSource
 import com.google.android.exoplayer2.upstream.cache.LeastRecentlyUsedCacheEvictor
 import com.google.android.exoplayer2.upstream.cache.SimpleCache
-import com.jdcr.jdcrmediaplayer.config.ErrorPolicy
-import com.jdcr.jdcrmediaplayer.config.LocalCache
+import com.jdcr.jdcrbase.app.JdcrAppUtils
+import com.jdcr.jdcrmediaplayer.config.JdcrPlayerErrorRetryConfig
+import com.jdcr.jdcrmediaplayer.config.JdcrPlayerCacheConfig
+import com.jdcr.jdcrmediaplayer.config.JdcrPlayerConfig
+import com.jdcr.jdcrmediaplayer.datasource.JdcrMediaCacheSourceLogFactory
+import com.jdcr.jdcrmediaplayer.datasource.JdcrMediaStreamSourceFactory
 import java.io.File
 import java.net.UnknownHostException
 
 object JdcrPlayerUtils {
 
-    private val sizeMBUnit = 1024 * 1024L
+    private val applicationContext by lazy { JdcrAppUtils.getAppContext() }
 
-    @Volatile
-    private var defaultCache: Cache? = null
+    private val SIZE_MB_UNIT = 1024 * 1024L
 
-    private fun getDefaultCache(context: Context, cacheConfig: LocalCache): Cache {
-        if (defaultCache == null) {
-            synchronized(this) {
-                if (defaultCache == null) {
-                    val cacheDir = File(context.applicationContext.cacheDir, cacheConfig.cacheDir)
-                    val cacheSize = cacheConfig.cacheSizeMB * sizeMBUnit
-                    val cacheEvictor = LeastRecentlyUsedCacheEvictor(cacheSize)
-                    val databaseProvider = StandaloneDatabaseProvider(context)
-                    defaultCache = SimpleCache(cacheDir, cacheEvictor, databaseProvider)
-                }
-            }
-        }
-        return defaultCache!!
+    private var cacheLock = Any()
+    private val cacheMap = HashMap<String, Cache>()
+
+    private fun buildCacheKey(cacheConfig: JdcrPlayerCacheConfig): String {
+        return "${cacheConfig.cacheDir}_${cacheConfig.cacheSizeMB}"
     }
 
-    private fun getLoadErrorHandler(errorPolicy: ErrorPolicy?): DefaultLoadErrorHandlingPolicy? {
+    private fun getDefaultCache(cacheConfig: JdcrPlayerCacheConfig): Cache {
+        val key = buildCacheKey(cacheConfig)
+        synchronized(cacheLock) {
+            return cacheMap.getOrPut(key) {
+                val cacheDir = File(applicationContext.cacheDir, cacheConfig.cacheDir)
+                if (!cacheDir.exists()) {
+                    cacheDir.mkdirs()
+                }
+                val evictor = LeastRecentlyUsedCacheEvictor(cacheConfig.cacheSizeMB * SIZE_MB_UNIT)
+                val dbProvider = StandaloneDatabaseProvider(applicationContext)
+                SimpleCache(cacheDir, evictor, dbProvider)
+            }
+        }
+    }
+
+    private fun isOffline(e: Throwable?): Boolean {
+        var cur = e
+        repeat(4) {
+            if (cur is UnknownHostException) return true
+            if (cur is java.net.SocketTimeoutException) return true
+            cur = cur?.cause
+        }
+        return false
+    }
+
+    private fun isHttp4xxNoRetry(e: Throwable?): Boolean {
+        var cur = e
+        repeat(4) {
+            if (cur is HttpDataSource.InvalidResponseCodeException) {
+                return (cur as HttpDataSource.InvalidResponseCodeException).responseCode in 400..499
+            }
+            cur = cur?.cause
+        }
+        return false
+    }
+
+    private fun getLoadErrorHandler(errorPolicy: JdcrPlayerErrorRetryConfig?): DefaultLoadErrorHandlingPolicy? {
         errorPolicy ?: return null
         return object : DefaultLoadErrorHandlingPolicy() {
-            // 拦截重试延迟时间
+
             override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
                 val e = loadErrorInfo.exception
-
-                // 1. 如果是彻底断网 (UnknownHostException) -> 立刻抛出，不重试
-                val isOffline = e is UnknownHostException || e.cause is UnknownHostException
-                if (isOffline) {
-                    return C.TIME_UNSET
+                // 彻底离线、4xx 可直接不重试
+                return if (isOffline(e) || isHttp4xxNoRetry(e)) {
+                    C.TIME_UNSET
+                } else {
+                    super.getRetryDelayMsFor(loadErrorInfo)
                 }
 
-                // 2. 如果是弱网导致的读取超时/连接超时 (HttpDataSourceException)
-                // -> 允许重试，走默认的退避延迟逻辑 (或者你可以自定义延迟比如 return 1000L)
-                // 这里我们直接 return super，让 ExoPlayer 使用默认的逐渐递增的延迟策略
-                val isTimeout = e is HttpDataSource.HttpDataSourceException
-                if (isTimeout) {
-                    return super.getRetryDelayMsFor(loadErrorInfo)
-                }
-
-                // 对于其他错误，走默认逻辑
-                return super.getRetryDelayMsFor(loadErrorInfo)
             }
 
-            // 决定最多重试多少次
             override fun getMinimumLoadableRetryCount(dataType: Int): Int {
-                // 弱网情况下，最多重试 3 次 (这是 ExoPlayer 的默认经典配置)
-                return errorPolicy.retryTimes
+                return when (dataType) {
+                    C.DATA_TYPE_MANIFEST -> errorPolicy.manifestRetryTimes
+                    C.DATA_TYPE_MEDIA_INITIALIZATION -> errorPolicy.initRetryTimes
+                    C.DATA_TYPE_MEDIA -> errorPolicy.mediaRetryTimes
+                    else -> errorPolicy.retryTimes
+                }
             }
         }
     }
 
-    fun getDefaultSourceFactory(
-        context: Context,
-        cacheConfig: LocalCache,
-        errorPolicy: ErrorPolicy?
-    ): MediaSourceFactory {
-        // 1. 创建基础的网络数据源
+    fun getDefaultSourceFactory(config: JdcrPlayerConfig): MediaSourceFactory {
+
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(cacheConfig.requestTimeout)
-            .setReadTimeoutMs(cacheConfig.requestTimeout)
+            .setConnectTimeoutMs(config.timeout.connectMs)
+            .setReadTimeoutMs(config.timeout.readMs)
+            .setTransferListener(object : TransferListener {
+                override fun onTransferInitializing(
+                    source: DataSource,
+                    dataSpec: DataSpec,
+                    isNetwork: Boolean
+                ) {
+
+                }
+
+                override fun onTransferStart(
+                    source: DataSource,
+                    dataSpec: DataSpec,
+                    isNetwork: Boolean
+                ) {
+                    if (isNetwork) {
+                        JdcrPlayerLog.i("走网络加载:${dataSpec.uri}, position=${dataSpec.position}")
+                    }
+                }
+
+                override fun onBytesTransferred(
+                    source: DataSource,
+                    dataSpec: DataSpec,
+                    isNetwork: Boolean,
+                    bytesTransferred: Int
+                ) {
+
+                }
+
+                override fun onTransferEnd(
+                    source: DataSource,
+                    dataSpec: DataSpec,
+                    isNetwork: Boolean
+                ) {
+                    if (isNetwork) {
+                        JdcrPlayerLog.i("网络加载结束:${dataSpec.uri}")
+                    }
+                }
+
+            })
 
         //支持 http/https/file/content/asset 等多种 scheme
-        val upstreamFactory = DefaultDataSource.Factory(
-            context.applicationContext,
-            httpDataSourceFactory
-        )
+        val upstreamFactory = DefaultDataSource.Factory(applicationContext, httpDataSourceFactory)
 
-        // 2. 创建缓存数据源工厂，将网络数据源包装起来
-        val cacheDataSourceFactory = CacheDataSource.Factory()
-            .setCache(getDefaultCache(context, cacheConfig)) // 设置刚才的 Cache 实例
-            .setUpstreamDataSourceFactory(upstreamFactory) // 未命中缓存时，使用网络数据源下载
-            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR) // 发生错误时忽略缓存，直接走网络
+        val cacheDataSourceFactory = if (config.localCache != null) {
+            val factory = CacheDataSource.Factory()
+                .setCache(getDefaultCache(config.localCache)) // 设置刚才的 Cache 实例
+                .setUpstreamDataSourceFactory(upstreamFactory) // 未命中缓存时，使用网络数据源下载
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR) // 发生错误时忽略缓存，直接走网络
+                .setEventListener(object : CacheDataSource.EventListener {
+                    override fun onCachedBytesRead(cacheSizeBytes: Long, cachedBytesRead: Long) {
+                        JdcrPlayerLog.i(
+                            "触发走缓存,cacheSizeBytes=$cacheSizeBytes, cachedBytesRead=$cachedBytesRead"
+                        )
+                    }
 
-        val errorHandlingPolicy = getLoadErrorHandler(errorPolicy)
+                    override fun onCacheIgnored(reason: Int) {
+                        JdcrPlayerLog.w("缓存被忽略,不走缓存,reason:$reason")
+                    }
 
-        JdcrPlayerLog.i("资源配置已组装好:$cacheConfig,$errorPolicy")
-        return DefaultMediaSourceFactory(cacheDataSourceFactory).setLoadErrorHandlingPolicy(
-            errorHandlingPolicy
-        )
+                })
+            JdcrMediaCacheSourceLogFactory(factory)
+        } else {
+            null
+        }
+
+        val finalSourceFactory = cacheDataSourceFactory ?: upstreamFactory
+        val delegate = DefaultMediaSourceFactory(finalSourceFactory)
+
+        getLoadErrorHandler(config.retryConfig)?.let {
+            delegate.setLoadErrorHandlingPolicy(it)
+        }
+
+        JdcrPlayerLog.i("资源配置已组装好:$finalSourceFactory")
+        return JdcrMediaStreamSourceFactory(delegate)
     }
 
 }

@@ -1,9 +1,13 @@
 package com.jdcr.jdcrmediaplayer.datasource
 
+import com.jdcr.jdcrmediaplayer.define.JdcrMediaMimeType
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
-class JdcrAudioStreamBuffer {
+class JdcrAudioStreamBuffer(
+    val sourceFormat: JdcrAudioStreamSourceFormat,
+    val mimeType: JdcrMediaMimeType = JdcrMediaMimeType.Encoded.MP3
+) {
 
     private val queue = LinkedBlockingQueue<ByteArray>()
     private var currentChunk: ByteArray? = null

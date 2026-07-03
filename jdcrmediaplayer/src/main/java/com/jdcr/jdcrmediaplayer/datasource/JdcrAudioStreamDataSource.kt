@@ -8,7 +8,10 @@ import com.google.android.exoplayer2.upstream.DataSpec
 import com.jdcr.jdcrmediaplayer.util.JdcrPlayerLog
 import androidx.core.net.toUri
 
-class JdcrAudioStreamDataSource(private val buffer: JdcrAudioStreamBuffer) : BaseDataSource(true) {
+class JdcrAudioStreamDataSource(
+    private val buffer: JdcrAudioStreamBuffer,
+    private val uri: Uri
+) : BaseDataSource(true) {
 
     override fun read(target: ByteArray, offset: Int, length: Int): Int {
         if (length == 0) return 0
@@ -25,7 +28,7 @@ class JdcrAudioStreamDataSource(private val buffer: JdcrAudioStreamBuffer) : Bas
     }
 
     override fun getUri(): Uri {
-        return "jdcr://stream-audio".toUri()
+        return uri
     }
 
     override fun close() {
@@ -33,8 +36,9 @@ class JdcrAudioStreamDataSource(private val buffer: JdcrAudioStreamBuffer) : Bas
         transferEnded()                  // 通知监听器: 传输结束
     }
 
-    class Factory(private val buffer: JdcrAudioStreamBuffer) : DataSource.Factory {
-        override fun createDataSource(): DataSource = JdcrAudioStreamDataSource(buffer)
+    class Factory(private val buffer: JdcrAudioStreamBuffer, private val uri: Uri) :
+        DataSource.Factory {
+        override fun createDataSource(): DataSource = JdcrAudioStreamDataSource(buffer, uri)
     }
 
 }
