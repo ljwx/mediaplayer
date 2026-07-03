@@ -106,6 +106,8 @@ fun Greeting(name: String, modifier: Modifier = Modifier) {
             }) {
                 Text("清除块缓存")
             }
+        }
+        Row {
             Button(onClick = {
                 Test.playAudio()
             }) {
