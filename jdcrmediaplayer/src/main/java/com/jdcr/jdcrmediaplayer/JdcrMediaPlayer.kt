@@ -14,7 +14,7 @@ import kotlinx.coroutines.withContext
 
 class JdcrMediaPlayer(
     context: Context,
-    private val playerView: JdcrPlayerView,
+    private val playerView: JdcrPlayerView? = null,
     private val config: JdcrPlayerConfig = JdcrPlayerConfig.DEFAULT
 ) :
     JdcrPlayerCore(context, playerView, config) {
@@ -134,7 +134,7 @@ class JdcrMediaPlayer(
 
     override fun captureStart() {
         captureEnd()
-        playerView.post {
+        playerView?.post {
             val bitmap = capturePreviewBitmap()
             if (bitmap != null) {
                 captureView = ImageView(playerView.context).apply {
@@ -150,7 +150,7 @@ class JdcrMediaPlayer(
     }
 
     override fun captureEnd() {
-        playerView.post {
+        playerView?.post {
             captureView?.let {
                 it.setImageDrawable(null)
                 playerView.removeView(it)

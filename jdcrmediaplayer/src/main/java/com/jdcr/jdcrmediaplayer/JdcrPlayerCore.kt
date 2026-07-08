@@ -29,7 +29,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import androidx.core.net.toUri
-import com.google.android.exoplayer2.C
 import com.google.android.exoplayer2.source.MediaSourceFactory
 import com.jdcr.jdcrbase.coroutine.JdcrSafeCoroutineScope
 import com.jdcr.jdcrmediaplayer.config.JdcrPlayerConfig
@@ -39,7 +38,7 @@ import kotlinx.coroutines.cancel
 
 abstract class JdcrPlayerCore(
     context: Context,
-    playerView: JdcrPlayerView,
+    playerView: JdcrPlayerView? = null,
     private val config: JdcrPlayerConfig
 ) : JdcrPlayer {
 
@@ -57,12 +56,14 @@ abstract class JdcrPlayerCore(
         ExoPlayer.Builder(context).setAudioAttributes(config.audioAttributes, true).apply {
             setMediaSourceFactory(getMediaSourceFactory())
         }.build().also { player ->
-            playerView.player = player
-            playerView.controllerAutoShow = false
-            // 不要让 PlayerView 在切换时刷黑底
-            playerView.setShutterBackgroundColor(Color.TRANSPARENT)
-            playerView.setKeepContentOnPlayerReset(true)
-            playerView.setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+            playerView?.apply {
+                playerView.player = player
+                playerView.controllerAutoShow = false
+                // 不要让 PlayerView 在切换时刷黑底
+                playerView.setShutterBackgroundColor(Color.TRANSPARENT)
+                playerView.setKeepContentOnPlayerReset(true)
+                playerView.setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+            }
         }
 
     private val _stateFlow = MutableStateFlow<JdcrPlayerState>(JdcrPlayerState.IDLE(null))
