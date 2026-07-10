@@ -53,7 +53,7 @@ abstract class JdcrPlayerCore(
 
     @SuppressLint("UnsafeOptInUsageError")
     private val _exoPlayer: ExoPlayer =
-        ExoPlayer.Builder(context).setAudioAttributes(config.audioAttributes, true).apply {
+        ExoPlayer.Builder(context.applicationContext).setAudioAttributes(config.audioAttributes, true).apply {
             setMediaSourceFactory(getMediaSourceFactory())
         }.build().also { player ->
             playerView?.apply {
