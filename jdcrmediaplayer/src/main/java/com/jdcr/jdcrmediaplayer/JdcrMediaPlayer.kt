@@ -3,6 +3,7 @@ package com.jdcr.jdcrmediaplayer
 import android.content.Context
 import android.widget.FrameLayout.LayoutParams
 import android.widget.ImageView
+import com.jdcr.jdcrbase.app.JdcrAppUtils
 import com.jdcr.jdcrmediaplayer.config.JdcrPlayerConfig
 import com.jdcr.jdcrmediaplayer.define.JdcrMediaSourceData
 import com.jdcr.jdcrmediaplayer.define.JdcrPlayerView
@@ -13,11 +14,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class JdcrMediaPlayer(
-    context: Context,
+    context: Context = JdcrAppUtils.getAppContext(),
     private val playerView: JdcrPlayerView? = null,
     private val config: JdcrPlayerConfig = JdcrPlayerConfig.DEFAULT
 ) :
     JdcrPlayerCore(context, playerView, config) {
+
+    companion object {
+
+        private val player by lazy { JdcrMediaPlayer(JdcrAppUtils.getAppContext()) }
+
+        fun instance(): JdcrMediaPlayer {
+            return player
+        }
+    }
 
     private var captureView: ImageView? = null
 
