@@ -68,7 +68,6 @@ abstract class JdcrPlayerCore(
 
     private val _stateFlow = MutableStateFlow<JdcrPlayerState>(JdcrPlayerState.IDLE(null))
     private val _progressFlow = MutableStateFlow(0L)
-    private var progressJob: Job? = null
     private val _currentIndexFlow = MutableStateFlow(0)
 
     private var lastPlayWhenReadyChangeReason: Int =
@@ -269,9 +268,7 @@ abstract class JdcrPlayerCore(
     }
 
     private fun setupProgressListener() {
-        progressJob?.cancel()
-        progressJob = null
-        progressJob = _scope.launch(Dispatchers.Main) {
+        _scope.launch(Dispatchers.Main) {
             while (isActive) {
                 if (_exoPlayer.isPlaying) {
                     val position = _exoPlayer.currentPosition
@@ -379,8 +376,8 @@ abstract class JdcrPlayerCore(
     }
 
     override fun stop() {
+        isStopped = true
         runMain {
-            isStopped = true
             _exoPlayer.stop()
         }
     }
@@ -536,9 +533,10 @@ abstract class JdcrPlayerCore(
     override fun release() {
         JdcrPlayerLog.i("释放资源")
         _scope.cancelChildren()
-        progressJob?.cancel()
-        progressJob = null
-        _exoPlayer.release()
+        stop()
+        runMain {
+            _exoPlayer.release()
+        }
     }
 
     @MainThread
