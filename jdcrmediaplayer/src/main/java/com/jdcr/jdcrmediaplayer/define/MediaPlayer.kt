@@ -68,7 +68,7 @@ interface MediaPlayer : MediaPlayerCore, MediaPlayerState {
 
     fun stop()
 
-    fun release()
+    fun reset()
 
     fun destroy()
 

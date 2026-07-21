@@ -20,7 +20,6 @@ import com.jdcr.jdcrmediaplayer.define.JdcrPlayerState
 import com.jdcr.jdcrmediaplayer.util.JdcrPlayerLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,6 +43,10 @@ abstract class JdcrPlayerCore(
 
     private var _scope = JdcrSafeCoroutineScope {
         JdcrPlayerLog.e("MediaPlayer协程收到异常", it)
+    }
+
+    private var progressCoroutine = JdcrSafeCoroutineScope {
+        JdcrPlayerLog.e("MediaPlayer播放进度协程收到异常", it)
     }
 
     @Volatile
@@ -268,7 +271,7 @@ abstract class JdcrPlayerCore(
     }
 
     private fun setupProgressListener() {
-        _scope.launch(Dispatchers.Main) {
+        progressCoroutine.launch(Dispatchers.Main) {
             while (isActive) {
                 if (_exoPlayer.isPlaying) {
                     val position = _exoPlayer.currentPosition
@@ -530,20 +533,28 @@ abstract class JdcrPlayerCore(
     }
 
     @MainThread
-    override fun release() {
-        JdcrPlayerLog.i("释放资源")
-        _scope.cancelChildren()
-        stop()
+    override fun reset() {
+        JdcrPlayerLog.i("重置播放器")
         runMain {
-            _exoPlayer.release()
+            isStopped = true
+            _exoPlayer.stop()
+            _exoPlayer.clearMediaItems()
+
+            defaultMedia = null
+            lastPauseEmitted = null
+            _progressFlow.tryEmit(0L)
+            _currentIndexFlow.tryEmit(0)
         }
     }
 
     @MainThread
     override fun destroy() {
-        JdcrPlayerLog.w("执行销毁")
-        release()
+        JdcrPlayerLog.w("销毁播放器")
         _scope.cancel()
+        progressCoroutine.cancel()
+        runMain {
+            _exoPlayer.release()
+        }
     }
 
 }
