@@ -39,6 +39,7 @@ class JdcrAudioStreamPlayer(
         object Idle : StreamState()
         object Buffering : StreamState()
         object Playing : StreamState()
+        /** 音频自然播放结束，或通过 [stop] 主动终止。 */
         object Ended : StreamState()
         data class Error(val code: Int, val msg: String) : StreamState()
     }
@@ -238,12 +239,12 @@ class JdcrAudioStreamPlayer(
         ds?.endOfStream()
     }
 
-    /** 立即停止并清理当前流（可再次 open 复用）。 */
+    /** 立即停止并清理当前流（可再次 open 复用），清理完成后进入 Ended。 */
     fun stop() {
-        runMain { stopInternal() }
+        runMain { stopInternal(StreamState.Ended) }
     }
 
-    private fun stopInternal() {
+    private fun stopInternal(finalState: StreamState = StreamState.Idle) {
         JdcrPlayerLog.i("触发停止流式播放")
         scope.cancelChildren() // 取消 PCM drainer 等
         exo?.let { it.removeListener(listener); it.release() }
@@ -258,7 +259,7 @@ class JdcrAudioStreamPlayer(
             endRequested = false
             live = false
         }
-        _state.value = StreamState.Idle
+        _state.value = finalState
     }
 
     /** 释放所有资源（终态）。 */
