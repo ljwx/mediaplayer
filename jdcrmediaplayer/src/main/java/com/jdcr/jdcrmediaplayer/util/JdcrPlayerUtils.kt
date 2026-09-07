@@ -1,7 +1,11 @@
 package com.jdcr.jdcrmediaplayer.util
 
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
 import com.google.android.exoplayer2.C
-import com.google.android.exoplayer2.database.StandaloneDatabaseProvider
+import com.google.android.exoplayer2.database.DatabaseProvider
+import com.google.android.exoplayer2.database.DefaultDatabaseProvider
 import com.google.android.exoplayer2.source.DefaultMediaSourceFactory
 import com.google.android.exoplayer2.source.MediaSourceFactory
 import com.google.android.exoplayer2.upstream.DataSource
@@ -27,7 +31,14 @@ import java.net.UnknownHostException
 
 object JdcrPlayerUtils {
 
+    private const val CACHE_DATABASE_NAME = "jdcr_media_player_cache.db"
+    private const val CACHE_DATABASE_VERSION = 1
+
     private val applicationContext by lazy { JdcrAppUtils.getAppContext() }
+
+    private val cacheDatabaseProvider: DatabaseProvider by lazy {
+        DefaultDatabaseProvider(CacheDatabaseOpenHelper(applicationContext))
+    }
 
     internal val cacheSourceDirName = "exoplayer/cache_source"
 
@@ -49,10 +60,20 @@ object JdcrPlayerUtils {
                     cacheDir.mkdirs()
                 }
                 val evictor = LeastRecentlyUsedCacheEvictor(cacheConfig.cacheSizeMB * SIZE_MB_UNIT)
-                val dbProvider = StandaloneDatabaseProvider(applicationContext)
-                SimpleCache(cacheDir, evictor, dbProvider)
+                SimpleCache(cacheDir, evictor, cacheDatabaseProvider)
             }
         }
+    }
+
+    private class CacheDatabaseOpenHelper(context: Context) : SQLiteOpenHelper(
+        context.applicationContext,
+        CACHE_DATABASE_NAME,
+        null,
+        CACHE_DATABASE_VERSION
+    ) {
+        override fun onCreate(db: SQLiteDatabase) = Unit
+
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
     }
 
     private fun isOffline(e: Throwable?): Boolean {
