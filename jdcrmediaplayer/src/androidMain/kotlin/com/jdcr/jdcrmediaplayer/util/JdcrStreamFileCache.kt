@@ -2,8 +2,6 @@ package com.jdcr.jdcrmediaplayer.util
 
 import android.net.Uri
 import android.content.Context
-import com.jdcr.jdcrmediaplayer.stream.ChunkTransport
-import com.jdcr.jdcrmediaplayer.stream.JdcrChunkTransport
 import com.jdcr.jdcrbase.app.JdcrAppUtils
 import com.jdcr.jdcrmediaplayer.define.JdcrMediaMimeType
 import com.jdcr.jdcrmediaplayer.define.JdcrMediaSourceData
@@ -13,7 +11,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
 
-class JdcrStreamFileCache(context: Context = JdcrAppUtils.getAppContext()) {
+class JdcrStreamFileCache(context: Context = JdcrAppUtils.getAppContext()) : StreamFileCache {
 
     private val dirName = "/media/stream/cache/file"
 
@@ -22,10 +20,10 @@ class JdcrStreamFileCache(context: Context = JdcrAppUtils.getAppContext()) {
     }
 
     fun fileOf(id: String, mimeType: JdcrMediaMimeType): File {
-        return File(dir, "${sha256(id)}.${extOf(mimeType)}")
+        return File(dir, "${sha256(id)}.${mimeType.extension}")
     }
 
-    fun sourceOf(id: String, mimeType: JdcrMediaMimeType): JdcrMediaSourceData.File? {
+    override fun sourceOf(id: String, mimeType: JdcrMediaMimeType): JdcrMediaSourceData.File? {
         val file = fileOf(id, mimeType)
         if (!file.exists() || file.length() <= 0L) {
             JdcrPlayerLog.i("流式缓存文件不存在:$id,$mimeType")
@@ -39,13 +37,13 @@ class JdcrStreamFileCache(context: Context = JdcrAppUtils.getAppContext()) {
         )
     }
 
-    fun openWriter(id: String, mimeType: JdcrMediaMimeType): Writer {
+    override fun openWriter(id: String, mimeType: JdcrMediaMimeType): Writer {
         val finalFile = fileOf(id, mimeType)
         val tmpFile = File.createTempFile(finalFile.name, ".tmp", dir)
         return Writer(id, mimeType, tmpFile, finalFile)
     }
 
-    fun clearAll(): Int {
+    override fun clearAll(): Int {
         var count = 0
         dir.listFiles()?.forEach {
             if (it.isFile && it.delete()) count++
@@ -59,12 +57,12 @@ class JdcrStreamFileCache(context: Context = JdcrAppUtils.getAppContext()) {
         private val mimeType: JdcrMediaMimeType,
         private val tmpFile: File,
         private val finalFile: File
-    ) {
+    ) : StreamCacheWriter {
         private val output = BufferedOutputStream(FileOutputStream(tmpFile))
         private var closed = false
         private var completed: JdcrMediaSourceData.File? = null
 
-        fun writeBytes(bytes: ByteArray) {
+        override fun writeBytes(bytes: ByteArray) {
             if (closed || bytes.isEmpty()) return
             try {
                 output.write(bytes)
@@ -74,11 +72,7 @@ class JdcrStreamFileCache(context: Context = JdcrAppUtils.getAppContext()) {
             }
         }
 
-        fun writeBase64Chunk(base64: String) {
-            writeBytes(ChunkTransport.decode(base64, JdcrChunkTransport.BASE64))
-        }
-
-        fun finish(): JdcrMediaSourceData.File? {
+        override fun finish(): JdcrMediaSourceData.File? {
             if (closed) return completed
             closed = true
             try {
@@ -90,7 +84,7 @@ class JdcrStreamFileCache(context: Context = JdcrAppUtils.getAppContext()) {
             }
         }
 
-        fun cancel() {
+        override fun cancel() {
             if (!closed) {
                 closed = true
                 runCatching { output.close() }
@@ -107,17 +101,6 @@ class JdcrStreamFileCache(context: Context = JdcrAppUtils.getAppContext()) {
                 uri = Uri.fromFile(finalFile).toString(),
                 mimeType = mimeType
             )
-        }
-    }
-
-    private fun extOf(mimeType: JdcrMediaMimeType): String {
-        return when (mimeType) {
-            JdcrMediaMimeType.Encoded.MP3 -> "mp3"
-            JdcrMediaMimeType.Encoded.AAC -> "aac"
-            JdcrMediaMimeType.Encoded.WAV -> "wav"
-            JdcrMediaMimeType.Encoded.OGG -> "ogg"
-            JdcrMediaMimeType.Encoded.MP4 -> "mp4"
-            JdcrMediaMimeType.PCM -> "pcm"
         }
     }
 

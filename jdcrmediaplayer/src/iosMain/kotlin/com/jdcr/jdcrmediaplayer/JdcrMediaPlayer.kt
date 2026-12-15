@@ -3,6 +3,8 @@
 package com.jdcr.jdcrmediaplayer
 
 import com.jdcr.jdcrmediaplayer.define.*
+import com.jdcr.jdcrmediaplayer.stream.StreamPlayback
+import com.jdcr.jdcrmediaplayer.stream.JdcrAudioStreamPlayer.StreamState
 import kotlinx.coroutines.*
 import platform.AVFoundation.*
 import platform.CoreMedia.*
@@ -15,6 +17,7 @@ class JdcrMediaPlayer(private val progressIntervalMs: Long = 300) : PlaybackSess
     }
 
     val nativePlayer = AVPlayer()
+    private var stream: StreamPlayback? = null
     private val queue = PlaybackQueue()
     private val center = NSNotificationCenter.defaultCenter
     private var observer: Any? = null
@@ -69,6 +72,8 @@ class JdcrMediaPlayer(private val progressIntervalMs: Long = 300) : PlaybackSess
     private fun unload() {
         cancelFallback()
         ticker?.cancel()
+        stream?.release()
+        stream = null
         observer?.let { center.removeObserver(it) }
         failureObserver?.let { center.removeObserver(it) }
         observer = null
@@ -91,9 +96,10 @@ class JdcrMediaPlayer(private val progressIntervalMs: Long = 300) : PlaybackSess
         check(!destroyed)
         prepared = true
         val source = queue.current ?: return
+        if (stream != null) return
         if (nativePlayer.currentItem != null && state.value !is JdcrPlayerState.ERROR) return
         unload()
-        if (source !is JdcrMediaSourceData.File) return fail("iOS 不支持直接播放分片流")
+        if (source is JdcrMediaSourceData.Stream) return prepareStream(source)
         val url = when {
             source.uri.startsWith("/") -> NSURL.fileURLWithPath(source.uri)
             else -> NSURL.URLWithString(source.uri)?.takeIf { it.scheme != null }
@@ -109,6 +115,27 @@ class JdcrMediaPlayer(private val progressIntervalMs: Long = 300) : PlaybackSess
         state.value = JdcrPlayerState.PREPARING(source)
         if (playWhenReady) nativePlayer.rate = nativeSpeed(speed.value)
         watch(item)
+    }
+
+    private fun prepareStream(source: JdcrMediaSourceData.Stream) {
+        state.value = JdcrPlayerState.PREPARING(source)
+        val next = try {
+            StreamPlayback(source) { event ->
+                if (destroyed || queue.current !== source || stream == null) return@StreamPlayback
+                when (event) {
+                    StreamState.Playing -> state.value = JdcrPlayerState.PLAYING(source)
+                    StreamState.Ended -> onEnd()
+                    is StreamState.Error -> fail(event.msg, event.code)
+                    else -> state.value = if (paused) JdcrPlayerState.PAUSE.Normal(source)
+                        else JdcrPlayerState.PREPARING(source)
+                }
+            }
+        } catch (error: IllegalStateException) {
+            return fail(error.message ?: "无效的分片格式")
+        }
+        stream = next
+        next.volume(nativePlayer.volume)
+        next.start(playWhenReady)
     }
 
     private fun watch(item: AVPlayerItem) {
@@ -155,7 +182,9 @@ class JdcrMediaPlayer(private val progressIntervalMs: Long = 300) : PlaybackSess
     }
 
     private fun onEnd() {
-        if (queue.step(1, automatic = true)) return load()
+        if (stream != null) {
+            if (queue.select(queue.index + 1)) return load()
+        } else if (queue.step(1, automatic = true)) return load()
         ticker?.cancel()
         position.value = getCurrentPosition()
         playWhenReady = false
@@ -165,9 +194,14 @@ class JdcrMediaPlayer(private val progressIntervalMs: Long = 300) : PlaybackSess
 
     override fun start() {
         check(!destroyed)
+        if (stream != null && state.value is JdcrPlayerState.ENDED) return
         isStopped = false
         paused = false
         playWhenReady = true
+        stream?.let {
+            it.play()
+            return
+        }
         if (state.value is JdcrPlayerState.ENDED) seekToMs(0)
         if (nativePlayer.currentItem == null) prepare() else nativePlayer.rate = nativeSpeed(speed.value)
     }
@@ -176,7 +210,13 @@ class JdcrMediaPlayer(private val progressIntervalMs: Long = 300) : PlaybackSess
         cancelFallback()
         paused = true
         playWhenReady = false
+        stream?.let {
+            it.pause()
+            if (stream === it && state.value !is JdcrPlayerState.ENDED) state.value = JdcrPlayerState.PAUSE.Normal(queue.current)
+            return
+        }
         nativePlayer.pause()
+        if (stream != null) return
         if (nativePlayer.currentItem != null && state.value !is JdcrPlayerState.ENDED)
             state.value = JdcrPlayerState.PAUSE.Normal(queue.current)
     }
@@ -200,8 +240,8 @@ class JdcrMediaPlayer(private val progressIntervalMs: Long = 300) : PlaybackSess
         releaseSession()
     }
 
-    override fun isPlaying() = nativePlayer.timeControlStatus == AVPlayerTimeControlStatusPlaying
-    override fun isReady() = nativePlayer.currentItem?.status == AVPlayerItemStatusReadyToPlay
+    override fun isPlaying() = if (stream != null) state.value is JdcrPlayerState.PLAYING else nativePlayer.timeControlStatus == AVPlayerTimeControlStatusPlaying
+    override fun isReady() = if (stream != null) isPlaying() || paused else nativePlayer.currentItem?.status == AVPlayerItemStatusReadyToPlay
     override fun getCurrentPosition() = pendingSeek ?: millis(CMTimeGetSeconds(nativePlayer.currentTime()))
     override fun getDuration() = nativePlayer.currentItem?.let { millis(CMTimeGetSeconds(it.duration)) } ?: 0
     override fun getBufferedPosition(): Long {
@@ -224,8 +264,11 @@ class JdcrMediaPlayer(private val progressIntervalMs: Long = 300) : PlaybackSess
         } else pendingSeek = position.value
         if (state.value is JdcrPlayerState.ENDED) watch(item)
     }
-    override fun setVolume(volume: Float) { nativePlayer.volume = volume.coerceIn(0f, 1f) }
-    override fun applyRate(value: Float) { if (playWhenReady) nativePlayer.rate = value }
+    override fun setVolume(volume: Float) {
+        nativePlayer.volume = volume.coerceIn(0f, 1f)
+        stream?.volume(nativePlayer.volume)
+    }
+    override fun applyRate(value: Float) { if (playWhenReady && stream == null) nativePlayer.rate = value }
     override fun selectSubtitle(language: String?) {
         subtitleRequested = true
         subtitleLanguage = language

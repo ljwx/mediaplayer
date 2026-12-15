@@ -1,8 +1,8 @@
 package com.jdcr.jdcrmediaplayer.stream
 
 enum class JdcrChunkTransport {
-    BASE64,   // 当前后端
-    BINARY,   // WS 二进制帧，直接是字节
+    BASE64,
+    BINARY,
     HEX
 }
 
@@ -12,7 +12,7 @@ enum class JdcrAudioFormat(val mimeType: String, val isRawPcm: Boolean) {
     AAC("audio/aac", false),
     OGG("audio/ogg", false),
     WAV("audio/wav", false),
-    PCM_16("audio/pcm", true);   // 裸流，需 AudioTrack
+    PCM_16("audio/pcm", true);
 }
 
 data class JdcrStreamSpec(

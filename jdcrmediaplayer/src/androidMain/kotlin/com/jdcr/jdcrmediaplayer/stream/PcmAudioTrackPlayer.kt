@@ -12,19 +12,19 @@ internal class PcmAudioTrackPlayer(
     private val spec: JdcrStreamSpec,
     private val buffer: JdcrAudioStreamBuffer,
     private val report: (StreamState) -> Unit,
-) {
+) : AudioOutput {
     private val playing = MutableStateFlow(false)
     private val scope = MainScope()
     private var started = false
     private var track: AudioTrack? = null
 
-    fun requestPlayback(play: Boolean) {
+    override fun requestPlayback(play: Boolean) {
         playing.value = play
         if (play) track?.play() else track?.pause()
         if (track != null) report(if (play && started) StreamState.Playing else StreamState.Buffering)
     }
 
-    fun start(play: Boolean) {
+    override fun start(play: Boolean) {
         require(spec.channels in 1..2)
         val mask = if (spec.channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
         val min = AudioTrack.getMinBufferSize(spec.sampleRate, mask, AudioFormat.ENCODING_PCM_16BIT)
@@ -52,12 +52,9 @@ internal class PcmAudioTrackPlayer(
 
     private suspend fun drain(output: AudioTrack) {
         val frame = spec.channels * 2
-        var carry = ByteArray(0)
         var frames = 0L
-        while (true) {
-            val chunk = buffer.take() ?: break
-            val data = if (carry.isEmpty()) chunk else carry + chunk
-            val end = data.size - data.size % frame
+        buffer.readPcmFrames(spec.channels) { data ->
+            val end = data.size
             var offset = 0
             while (offset < end) {
                 currentCoroutineContext().ensureActive()
@@ -73,11 +70,9 @@ internal class PcmAudioTrackPlayer(
                     frames += count / frame
                 }
             }
-            carry = data.copyOfRange(end, data.size)
         }
-        check(carry.isEmpty()) { "PCM 末尾帧不完整" }
         while ((output.playbackHeadPosition.toLong() and 0xffffffffL) < frames) delay(10)
     }
 
-    fun release() { scope.cancel() }
+    override fun release() { scope.cancel() }
 }
