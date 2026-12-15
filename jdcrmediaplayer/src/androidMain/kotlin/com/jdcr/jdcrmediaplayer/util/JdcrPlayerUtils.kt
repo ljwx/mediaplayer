@@ -1,6 +1,8 @@
 package com.jdcr.jdcrmediaplayer.util
 
 import android.content.Context
+import androidx.media3.common.AudioAttributes
+import androidx.media3.exoplayer.ExoPlayer
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import androidx.media3.common.C
@@ -26,6 +28,17 @@ import java.io.File
 import java.net.UnknownHostException
 
 object JdcrPlayerUtils {
+
+    /** For hosts using MediaSession or custom data sources. The caller owns and releases the player. */
+    fun createPlayer(
+        context: Context,
+        mediaSources: MediaSource.Factory,
+        audioAttributes: AudioAttributes,
+    ): ExoPlayer = ExoPlayer.Builder(context.applicationContext)
+        .setAudioAttributes(audioAttributes, true)
+        .setHandleAudioBecomingNoisy(true)
+        .setMediaSourceFactory(mediaSources)
+        .build()
 
     private const val CACHE_DATABASE_NAME = "jdcr_media_player_cache.db"
     private const val CACHE_DATABASE_VERSION = 1

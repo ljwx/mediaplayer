@@ -5,7 +5,6 @@ import android.graphics.Color
 import android.os.Looper
 import androidx.core.net.toUri
 import androidx.media3.common.*
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.jdcr.jdcrmediaplayer.config.JdcrPlayerConfig
 import com.jdcr.jdcrmediaplayer.define.*
@@ -28,11 +27,9 @@ abstract class JdcrPlayerCore(
         check(Looper.myLooper() == Looper.getMainLooper()) { "请在主线程创建播放器" }
     }
 
-    private val engine = ExoPlayer.Builder(app)
-        .setAudioAttributes(config.audioAttributes, true)
-        .setHandleAudioBecomingNoisy(true)
-        .setMediaSourceFactory(JdcrPlayerUtils.getDefaultSourceFactory(app, config))
-        .build()
+    private val engine = JdcrPlayerUtils.createPlayer(
+        app, JdcrPlayerUtils.getDefaultSourceFactory(app, config), config.audioAttributes,
+    )
 
     private val listener = object : Player.Listener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
