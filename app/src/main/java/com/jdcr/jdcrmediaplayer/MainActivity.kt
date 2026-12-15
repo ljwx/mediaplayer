@@ -27,6 +27,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun PlayerDemo() {
+    var streamLab by remember { mutableStateOf(false) }
+    if (streamLab) { StreamLab { streamLab = false }; return }
     val player = rememberJdcrPlayer()
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -42,6 +44,7 @@ private fun PlayerDemo() {
         Column(Modifier.padding(insets).padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("媒体播放", style = MaterialTheme.typography.headlineSmall)
+            OutlinedButton({ demo.stop(); streamLab = true }) { Text("离线分片 · PCM 与 MP3 自测") }
             PlayerSurface(player, Modifier.fillMaxWidth().aspectRatio(16f / 9f),
                 subtitles = sample.takeIf { captions }, showControls = true)
             Text(listOfNotNull(state.desc, state.source?.titleOrId(), (state as? JdcrPlayerState.ERROR)?.playError?.message)
@@ -70,6 +73,7 @@ private fun PlayerDemo() {
                 }) { Text("模拟交接") }
                 TextButton({ output?.let(player::restore) }, enabled = output != null) { Text("本地续播") }
             }
+            PlaybackProbe(player)
             HorizontalDivider()
             Text("分片音频", style = MaterialTheme.typography.titleMedium)
             FlowRow {
