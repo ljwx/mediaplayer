@@ -29,15 +29,21 @@ import java.net.UnknownHostException
 
 object JdcrPlayerUtils {
 
+    /** 仅注入数据源，沿用 Media3 默认音频策略。适合预览、离线播放和时长探测。由调用方释放。 */
+    fun createPlayer(context: Context, mediaSources: MediaSource.Factory): ExoPlayer =
+        playerBuilder(context, mediaSources).build()
+
+    private fun playerBuilder(context: Context, mediaSources: MediaSource.Factory) =
+        ExoPlayer.Builder(context.applicationContext).setMediaSourceFactory(mediaSources)
+
     /** For hosts using MediaSession or custom data sources. The caller owns and releases the player. */
     fun createPlayer(
         context: Context,
         mediaSources: MediaSource.Factory,
         audioAttributes: AudioAttributes,
-    ): ExoPlayer = ExoPlayer.Builder(context.applicationContext)
+    ): ExoPlayer = playerBuilder(context, mediaSources)
         .setAudioAttributes(audioAttributes, true)
         .setHandleAudioBecomingNoisy(true)
-        .setMediaSourceFactory(mediaSources)
         .build()
 
     private const val CACHE_DATABASE_NAME = "jdcr_media_player_cache.db"
