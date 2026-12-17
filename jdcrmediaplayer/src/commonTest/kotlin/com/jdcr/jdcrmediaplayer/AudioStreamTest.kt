@@ -63,6 +63,49 @@ class AudioStreamTest {
         assertEquals(StreamState.Idle, player.state.value)
     }
 
+    @Test fun controlAndCleanupFailureKeepOriginalErrorAndAllowReopen() = runTest {
+        player.open()
+        runCurrent()
+        val old = outputs.single()
+        val failure = IllegalStateException("play failed")
+        old.controlFailure = failure
+        old.failOnRelease = true
+        player.play()
+        runCurrent()
+
+        assertEquals(StreamState.Error(-1, "play failed"), player.state.value)
+        assertEquals("release failed", failure.suppressedExceptions.single().message)
+        assertEquals(1, old.releases)
+        assertNull(old.buffer.take())
+
+        player.appendBytes(byteArrayOf(7))
+        player.open()
+        runCurrent()
+        old.report(StreamState.Ended)
+        assertEquals(StreamState.Playing, player.state.value)
+        assertContentEquals(byteArrayOf(7), outputs.last().buffer.take())
+        assertEquals(1, old.releases)
+    }
+
+    @Test fun releaseFailureDoesNotAllowReopening() = runTest {
+        player.open()
+        runCurrent()
+        val output = outputs.single()
+        output.failOnRelease = true
+        player.release()
+        runCurrent()
+        val error = assertIs<StreamState.Error>(player.state.value)
+        assertEquals("release failed", error.msg)
+        output.report(StreamState.Playing)
+        player.appendBytes(byteArrayOf(1))
+        player.open()
+        player.release()
+        runCurrent()
+        assertSame(error, player.state.value)
+        assertEquals(1, outputs.size)
+        assertEquals(1, output.releases)
+    }
+
     @Test fun pcm16ReassemblesStereoAcrossUnalignedChunks() = runTest {
         val buffer = JdcrAudioStreamBuffer(JdcrAudioStreamSourceFormat.BINARY)
         val expected = ByteArray(120) { it.toByte() }
@@ -89,8 +132,16 @@ class AudioStreamTest {
         val report: (StreamState) -> Unit,
     ) : AudioOutput {
         var releases = 0
+        var failOnRelease = false
+        var controlFailure: Exception? = null
         override fun start(play: Boolean) = requestPlayback(play)
-        override fun requestPlayback(play: Boolean) = report(if (play) StreamState.Playing else StreamState.Buffering)
-        override fun release() { releases++ }
+        override fun requestPlayback(play: Boolean) {
+            controlFailure?.let { throw it }
+            report(if (play) StreamState.Playing else StreamState.Buffering)
+        }
+        override fun release() {
+            releases++
+            check(!failOnRelease) { "release failed" }
+        }
     }
 }

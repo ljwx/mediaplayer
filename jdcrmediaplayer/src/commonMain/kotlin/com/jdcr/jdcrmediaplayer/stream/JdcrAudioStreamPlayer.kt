@@ -42,10 +42,23 @@ class JdcrAudioStreamPlayer internal constructor(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: Exception) {
-                clear(newBuffer())
-                status.value = StreamState.Error(-1, failure.message ?: "音频输出失败")
+                recover(failure)
             }
         }
+    }
+
+    private fun recover(failure: Exception) {
+        // release 已将输入置空。只有可复用的会话才需要准备下一次输入。
+        if (input.value != null) {
+            try {
+                clear(newBuffer())
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (cleanup: Exception) {
+                failure.addSuppressed(cleanup)
+            }
+        }
+        status.value = StreamState.Error(-1, failure.message ?: "音频输出失败")
     }
 
     fun open() = control {
@@ -89,9 +102,12 @@ class JdcrAudioStreamPlayer internal constructor(
     }
 
     fun release() = control {
-        clear(null)
-        status.value = StreamState.Idle
-        scope.cancel()
+        try {
+            clear(null)
+            status.value = StreamState.Idle
+        } finally {
+            scope.cancel()
+        }
     }
 
     private fun clear(next: JdcrAudioStreamBuffer?) {
