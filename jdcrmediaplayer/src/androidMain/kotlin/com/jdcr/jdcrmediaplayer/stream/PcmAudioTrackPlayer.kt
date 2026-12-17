@@ -35,18 +35,17 @@ internal class PcmAudioTrackPlayer(
             .setBufferSizeInBytes(min * 4).build()
         track = output
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                requestPlayback(play)
-                withContext(Dispatchers.IO) { drain(output) }
-                report(StreamState.Ended)
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (failure: Exception) {
-                report(StreamState.Error(-1, failure.message ?: "PCM 播放失败"))
-            } finally {
-                track = null
-                output.release()
-            }
+            val result = playPcm(
+                playback = {
+                    requestPlayback(play)
+                    withContext(Dispatchers.IO) { drain(output) }
+                },
+                release = {
+                    track = null
+                    output.release()
+                },
+            )
+            report(result)
         }
     }
 
@@ -75,4 +74,28 @@ internal class PcmAudioTrackPlayer(
     }
 
     override fun release() { scope.cancel() }
+}
+
+/** 单次播放只上报一个终态，释放失败不能覆盖播放失败或取消。 */
+internal suspend fun playPcm(playback: suspend () -> Unit, release: () -> Unit): StreamState {
+    var failure: Throwable? = null
+    try {
+        playback()
+    } catch (cause: Throwable) {
+        failure = cause
+        if (cause !is Exception || cause is CancellationException) throw cause
+    } finally {
+        try {
+            release()
+        } catch (cleanup: Exception) {
+            val original = failure
+            if (original == null) {
+                if (cleanup is CancellationException) throw cleanup
+                failure = cleanup
+            } else {
+                original.addSuppressed(cleanup)
+            }
+        }
+    }
+    return failure?.let { StreamState.Error(-1, it.message ?: "PCM 播放失败") } ?: StreamState.Ended
 }

@@ -3,11 +3,41 @@ package com.jdcr.jdcrmediaplayer
 import com.jdcr.jdcrmediaplayer.datasource.*
 import com.jdcr.jdcrmediaplayer.define.JdcrMediaMimeType
 import com.jdcr.jdcrmediaplayer.util.JdcrStreamFileCache
+import com.jdcr.jdcrmediaplayer.stream.JdcrAudioStreamPlayer.StreamState
+import com.jdcr.jdcrmediaplayer.stream.playPcm
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.util.concurrent.*
 import kotlin.test.*
 
 class StreamBoundaryTest {
+    @Test fun pcmCompletionIncludesRelease() = runBlocking {
+        var releases = 0
+        assertSame(StreamState.Ended, playPcm({}) { releases++ })
+        assertEquals(1, releases)
+        val failed = playPcm({}) { error("release failed") }
+        assertEquals(StreamState.Error(-1, "release failed"), failed)
+        val playback = IllegalStateException("write failed")
+        val both = playPcm({ throw playback }) { error("cleanup failed") }
+        assertEquals(StreamState.Error(-1, "write failed"), both)
+        assertEquals("cleanup failed", playback.suppressedExceptions.single().message)
+    }
+
+    @Test fun pcmCancellationAndFatalErrorsEscapeAfterRelease() = runBlocking {
+        val cancel = CancellationException("stop")
+        assertSame(cancel, assertFailsWith<CancellationException> {
+            playPcm({ throw cancel }) { error("release failed") }
+        })
+        assertEquals("release failed", cancel.suppressedExceptions.single().message)
+        val fatal = AssertionError("fatal")
+        assertSame(fatal, assertFailsWith<AssertionError> {
+            playPcm({ throw fatal }) { error("release failed") }
+        })
+        assertSame(fatal, assertFailsWith<AssertionError> {
+            playPcm({ error("play failed") }) { throw fatal }
+        })
+    }
+
     @Test fun closingEmptyStreamWakesReader() {
         val stream = JdcrAudioStreamBuffer(JdcrAudioStreamSourceFormat.BINARY)
         val executor = Executors.newSingleThreadExecutor()
