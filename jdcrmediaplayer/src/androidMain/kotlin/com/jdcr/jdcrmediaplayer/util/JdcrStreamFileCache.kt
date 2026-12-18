@@ -25,11 +25,7 @@ class JdcrStreamFileCache(context: Context = JdcrAppUtils.getAppContext()) : Str
 
     override fun sourceOf(id: String, mimeType: JdcrMediaMimeType): JdcrMediaSourceData.File? {
         val file = fileOf(id, mimeType)
-        if (!file.exists() || file.length() <= 0L) {
-            JdcrPlayerLog.i("流式缓存文件不存在:$id,$mimeType")
-            return null
-        }
-        JdcrPlayerLog.i("匹配到流式缓存文件:$id,$mimeType")
+        if (!file.isFile || file.length() <= 0L) return null
         return JdcrMediaSourceData.File(
             id = id,
             uri = Uri.fromFile(file).toString(),
@@ -48,7 +44,7 @@ class JdcrStreamFileCache(context: Context = JdcrAppUtils.getAppContext()) : Str
         dir.listFiles()?.forEach {
             if (it.isFile && it.delete()) count++
         }
-        JdcrPlayerLog.i("已清除所有流式缓存文件")
+        JdcrPlayerLog.i("已删除流式缓存文件 $count 个")
         return count
     }
 
@@ -95,7 +91,6 @@ class JdcrStreamFileCache(context: Context = JdcrAppUtils.getAppContext()) : Str
         private fun toSourceOrNull(): JdcrMediaSourceData.File? {
             if (!finalFile.exists() || finalFile.length() <= 0L) return null
 
-            JdcrPlayerLog.i("chunk流式缓存文件存在:${finalFile.path}")
             return JdcrMediaSourceData.File(
                 id = id,
                 uri = Uri.fromFile(finalFile).toString(),

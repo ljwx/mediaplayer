@@ -61,14 +61,26 @@ class StreamBoundaryTest {
         assertFailsWith<IllegalStateException> { stream.read(ByteArray(1), 0, 1) }
     }
 
-    @Test fun cancelledWriterDoesNotReturnOlderCachedMedia() {
+    @Test fun emptyWritePreservesPreviousCache() = checkUncommitted { writer ->
+        assertNull(writer.finish())
+    }
+
+    @Test fun cancelledWriterDoesNotReturnOlderCachedMedia() = checkUncommitted { writer ->
+        writer.writeBytes(byteArrayOf(1))
+        writer.cancel()
+    }
+
+    @Test fun failedRenameRemovesPartialFile() = checkUncommitted("missing/new.mp3") { writer ->
+        writer.writeBytes(byteArrayOf(1))
+    }
+
+    private fun checkUncommitted(target: String = "ready.mp3", action: (JdcrStreamFileCache.Writer) -> Unit) {
         val dir = kotlin.io.path.createTempDirectory().toFile()
         try {
             val old = File(dir, "ready.mp3").apply { writeText("old") }
             val partial = File(dir, "new.tmp")
-            val writer = JdcrStreamFileCache.Writer("key", JdcrMediaMimeType.Encoded.MP3, partial, old)
-            writer.writeBytes(byteArrayOf(1))
-            writer.cancel()
+            val writer = JdcrStreamFileCache.Writer("key", JdcrMediaMimeType.Encoded.MP3, partial, File(dir, target))
+            action(writer)
             assertNull(writer.finish())
             assertFalse(partial.exists())
             assertEquals("old", old.readText())

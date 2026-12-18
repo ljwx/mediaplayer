@@ -75,7 +75,7 @@ class DemoPlayback(
                                 delay(200)
                             }
                         }
-                        writer.finish()
+                        writer.finish() ?: throw java.io.IOException("本次缓存未保存，重播仍使用已有缓存")
                     } finally {
                         writer.cancel()
                     }
