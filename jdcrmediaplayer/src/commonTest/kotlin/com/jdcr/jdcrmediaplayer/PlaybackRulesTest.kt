@@ -10,6 +10,16 @@ class PlaybackRulesTest {
     private val a = File("a", "https://example.test/a")
     private val b = File("b", "https://example.test/b")
 
+    @Test fun defaultTakesPriorityAndOrdinaryClipsMustOptInToRemoval() {
+        val loop = File.ContinuedMediaSource(loopLastDefault = true)
+        assertEquals(EndAction.Keep, a.endAction())
+        assertEquals(EndAction.Keep, a.copy(continuedSource = loop).endAction())
+        val remove = loop.copy(playEndAutoRemove = true)
+        assertEquals(EndAction.RemoveAndLoop, a.copy(continuedSource = remove).endAction())
+        assertEquals(EndAction.Remove, a.copy(continuedSource = remove.copy(loopLastDefault = false)).endAction())
+        assertEquals(EndAction.LoopDefault, a.copy(continuedSource = remove.copy(isDefaultSource = true)).endAction())
+    }
+
     @Test fun queuePreservesSourceOnInsertAndRemove() {
         val q = PlaybackQueue()
         q.replace(listOf(a, b), 1)

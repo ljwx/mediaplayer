@@ -52,17 +52,15 @@ abstract class PlaybackSession : Playback {
     /** 延后一轮主线程消息，让结束回调里的替换、追加或停止优先。 */
     protected open fun handlePlayEnded() {
         val ended = getCurrentMediaSource() ?: return
-        val policy = (ended as? JdcrMediaSourceData.File)?.continuedSource ?: return
-        val remove = policy.isDefaultSource != true && policy.playEndAutoRemove == true
-        val loop = policy.isDefaultSource == true || (remove && policy.loopLastDefault == true)
-        if (!remove && !loop) return
+        val action = ended.endAction()
+        if (action == EndAction.Keep) return
         cancelFallback()
         fallback = scope.launch {
             yield()
             if (isStopped || getState() !is JdcrPlayerState.ENDED || getCurrentMediaSource() !== ended) return@launch
-            if (remove) removeMediaSource(getCurrentIndex())
+            if (action.remove) removeMediaSource(getCurrentIndex())
             val source = defaultMedia ?: return@launch
-            if (!loop || isStopped) return@launch
+            if (!action.loopDefault || isStopped) return@launch
             if (lastSource()?.uri != source.uri) addMediaSource(source)
             seekItemLast()
             prepare()
@@ -85,4 +83,22 @@ internal fun nativeSpeed(speed: Float) = if (speed > 4f) 1f else speed
 internal fun scanTarget(position: Long, duration: Long, speed: Float): Long? {
     if (speed <= 4f || duration <= 0 || position !in 0 until duration) return null
     return position + minOf(duration - position, ((speed - 1f) * 1000).toLong())
+}
+
+/** 默认片段优先循环。普通片段只有明确自动移除后才允许回到默认片段。 */
+internal enum class EndAction(val remove: Boolean, val loopDefault: Boolean) {
+    Keep(false, false),
+    LoopDefault(false, true),
+    Remove(true, false),
+    RemoveAndLoop(true, true)
+}
+
+internal fun JdcrMediaSourceData.endAction(): EndAction {
+    val policy = (this as? JdcrMediaSourceData.File)?.continuedSource ?: return EndAction.Keep
+    return when {
+        policy.isDefaultSource == true -> EndAction.LoopDefault
+        policy.playEndAutoRemove != true -> EndAction.Keep
+        policy.loopLastDefault == true -> EndAction.RemoveAndLoop
+        else -> EndAction.Remove
+    }
 }

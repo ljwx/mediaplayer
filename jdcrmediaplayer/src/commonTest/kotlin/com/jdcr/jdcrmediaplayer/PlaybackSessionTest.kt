@@ -59,6 +59,17 @@ class PlaybackSessionTest {
         assertEquals(1, player.getPlayListSize())
         assertTrue(player.playWhenReady)
     }
+    @Test fun selectingAnotherInstanceWithSameIdWinsOverPendingRemoval() {
+        val next = clip.copy()
+        player.setPlayList(listOf(clip, next), 0)
+        player.end()
+        player.seekItemIndex(1)
+        dispatcher.scheduler.runCurrent()
+        assertEquals(2, player.getPlayListSize())
+        assertSame(next, player.getCurrentMediaSource())
+        assertFalse(player.playWhenReady)
+    }
+
     @Test fun stopCancelsFallback() {
         player.end()
         player.stop()
